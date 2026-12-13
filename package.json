@@ -1,0 +1,31 @@
+{
+  "name": "effect-schema-i18n",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --outDir dist --rootDir src --declaration --project tsconfig.build.json",
+    "example": "node examples/validation.ts",
+    "matrix": "npm run build && node scripts/matrix.mjs",
+    "matrix:all": "npm run matrix -- --all"
+  },
+  "peerDependencies": {
+    "effect": ">=4.0.0 <=4.0.7 || >=4.1.0 <=4.1.7 || >=4.2.0 <=4.2.1"
+  },
+  "devDependencies": {
+    "@types/node": "24",
+    "effect": "4.2.1",
+    "typescript": "5.9.3"
+  }
+}
