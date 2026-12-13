@@ -1,7 +1,7 @@
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import * as SchemaIssue from "effect/SchemaIssue"
-import { makeHooks } from "../src/index.ts"
+import { makeHooks, toStandardSchemaV1 } from "../src/index.ts"
 
 const profile = Schema.Struct({
   name: Schema.String,
@@ -22,5 +22,5 @@ const hooks = makeHooks("es", {
   translate: (message, locale) =>
     locale === "es" && message.key === "required" ? "Falta este campo." : undefined
 })
-const form = Schema.toStandardSchemaV1(profile, hooks)
+const form = toStandardSchemaV1(profile, hooks)
 console.log((await form["~standard"].validate(input)).issues)

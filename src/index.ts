@@ -1,8 +1,10 @@
 import * as Match from "effect/Match"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import * as Issue from "effect/SchemaIssue"
+import type * as Issue from "effect/SchemaIssue"
+import type { StandardSchemaV1 } from "effect/StandardSchema"
 
+import { explicitCheck, explicitLeaf } from "./compat.ts"
 import { bundled } from "./locales/index.ts"
 import type { Locale } from "./locales/index.js"
 import type { Catalog, Key, LocaleDefinition, Message } from "./messages.js"
@@ -26,16 +28,11 @@ const typeMessage = Match.type<Issue.InvalidType["ast"]>().pipe(
   Match.orElse((): Message => ({ key: "type" }))
 )
 
-function leafMessage(issue: Issue.Leaf): Message {
-  return Match.valueTags(issue, {
-    MissingKey: (): Message => ({ key: "required" }),
-    InvalidType: ({ ast }) => typeMessage(ast),
-    InvalidValue: invalid,
-    UnexpectedKey: invalid,
-    Forbidden: invalid,
-    OneOf: invalid
-  })
-}
+const leafMessage = Match.type<Issue.Leaf>().pipe(
+  Match.tag("MissingKey", (): Message => ({ key: "required" })),
+  Match.tag("InvalidType", ({ ast }) => ast?._tag ? typeMessage(ast) : invalid()),
+  Match.orElse(invalid)
+)
 
 // Check annotations are extensible JSON. Validate only the fields we interpolate.
 const length = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
@@ -74,20 +71,6 @@ const checkMessage = Match.type<Schema.Annotations.Filter["representation"]>().p
   Match.orElse(invalid)
 )
 
-// Effect exposes defaultCheckHook, but its defaultLeafHook also formats rejected input.
-// Read only explicit annotations, following SchemaIssue's message selection.
-const readMessage = Schema.decodeUnknownOption(Schema.String)
-
-function explicitLeaf(issue: Issue.Leaf) {
-  const annotations = "annotations" in issue ? issue.annotations : issue.ast.annotations
-  const key = Match.value(issue).pipe(
-    Match.tag("MissingKey", () => "messageMissingKey" as const),
-    Match.tag("UnexpectedKey", () => "messageUnexpectedKey" as const),
-    Match.orElse(() => "message" as const)
-  )
-  return readMessage(annotations?.[key])
-}
-
 /** Pass the same options to either Effect Standard Schema formatter. */
 export function makeHooks<Code extends string>(
   locale: (Code & Locale) | LocaleDefinition<Code>,
@@ -114,11 +97,21 @@ export function makeHooks<Code extends string>(
 
   // A missing override lets Effect traverse nested custom failures. For InvalidValue
   // always supply a message to prevent the upstream input-bearing default.
-  const checkHook: Issue.CheckHook = issue => Option.fromNullishOr(Issue.defaultCheckHook(issue)).pipe(
-    Option.getOrElse(() => issue.issue._tag === "InvalidValue"
-      ? render(checkMessage(issue.filter.annotations?.representation))
+  const checkHook: Issue.CheckHook = issue => Option.fromNullishOr(explicitCheck(issue)).pipe(
+    Option.getOrElse(() => !issue.issue?._tag || issue.issue._tag === "InvalidValue"
+      ? render(checkMessage(issue.filter?.annotations?.representation))
       : undefined)
   )
 
   return { leafHook, checkHook }
+}
+
+/** Adapt the same AST on a fresh schema. Effect 4.0.0–4.0.5 cache the first
+ * validator on their receiver, including its locale and parse options. */
+export function toStandardSchemaV1<S extends Schema.ConstraintDecoder<unknown>>(
+  schema: S,
+  options: Parameters<typeof Schema.toStandardSchemaV1>[1]
+): StandardSchemaV1<S["Encoded"], S["Type"]> {
+  const fresh = Schema.make<Schema.ConstraintCodec<S["Type"], S["Encoded"]>>(schema.ast)
+  return Schema.toStandardSchemaV1(fresh, options)
 }

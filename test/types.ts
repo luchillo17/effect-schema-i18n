@@ -1,5 +1,7 @@
 // Compile-only checks for the public contract.
-import { makeHooks, type Catalog, type LocaleDefinition, type Message } from "../src/index.ts"
+import * as Schema from "effect/Schema"
+import type { StandardSchemaV1 } from "effect/StandardSchema"
+import { makeHooks, toStandardSchemaV1, type Catalog, type LocaleDefinition, type Message } from "../src/index.ts"
 import { fr } from "./fixtures/fr.ts"
 
 const overrides: Partial<Catalog> = { required: () => "Required" }
@@ -19,3 +21,8 @@ const incompleteRange: Message = { key: "range", minimum: 2, maximum: 9 }
 const wrongParameters: Catalog["required"] = ({ limit }) => String(limit)
 // @ts-expect-error New locale codes require a full definition.
 makeHooks("fr")
+
+const decodedNumber: StandardSchemaV1<string, number> =
+  toStandardSchemaV1(Schema.NumberFromString, makeHooks("en"))
+// @ts-expect-error The decoded type is a number.
+const wrongOutput: StandardSchemaV1<string, string> = decodedNumber

@@ -2,7 +2,9 @@
 
 English and Spanish validation messages for Effect Schema. Create hooks per request or form and reuse the schema across locales. The library is ESM, has no UI or translation-provider dependency, and is private and unpublished.
 
-**Supported version** — Effect **4.2.1** is the exact peer and tested version. Other releases may use different issue metadata.
+**Supported Effect releases** — 4.0.0–4.0.7, 4.1.0–4.1.7 and 4.2.0–4.2.1.
+The peer range covers these stable releases only. The development dependency
+and read-only source snapshot stay at 4.2.1. Neither selects the consumer's version.
 
 ## Run from a clean checkout
 
@@ -16,7 +18,7 @@ npm run build
 npm run example
 ```
 
-The [runnable example](examples/validation.ts) imports the source directly. To try the package in another project, run `npm pack` after building and install the resulting tarball alongside `effect@4.2.1`.
+The [runnable example](examples/validation.ts) imports the source directly. To try the package in another project, run `npm pack` after building and install the resulting tarball alongside a supported Effect release.
 
 ## Format an issue or validate a form
 
@@ -24,7 +26,7 @@ The [runnable example](examples/validation.ts) imports the source directly. To t
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import * as SchemaIssue from "effect/SchemaIssue"
-import { makeHooks } from "effect-schema-i18n"
+import { makeHooks, toStandardSchemaV1 } from "effect-schema-i18n"
 
 const profile = Schema.Struct({
   name: Schema.String,
@@ -40,7 +42,7 @@ console.log(Result.match(decoded, {
   onSuccess: () => []
 }))
 
-const form = Schema.toStandardSchemaV1(profile, makeHooks("es"))
+const form = toStandardSchemaV1(profile, makeHooks("es"))
 console.log((await form["~standard"].validate(input)).issues)
 // [
 //   { path: ["name"], message: "Campo obligatorio." },
@@ -50,6 +52,43 @@ console.log((await form["~standard"].validate(input)).issues)
 ```
 
 Effect collects all errors by default in the Standard Schema adapter. For direct decoding, request `errors: "all"` as above. Effect handles paths, including numeric array indices, and successful decoding.
+
+## Effect compatibility
+
+Use the library's `toStandardSchemaV1(schema, hooks)` when sharing a schema.
+It creates a fresh Effect schema from the same AST and delegates to
+`Schema.toStandardSchemaV1`. The result exposes Standard Schema validation
+with the original encoded and decoded types. Keep the original schema for
+schema-specific methods. Direct formatting still uses
+`SchemaIssue.makeFormatterStandardSchemaV1(makeHooks(locale))`.
+
+| Published versions tested | Native behavior |
+| --- | --- |
+| 4.0.0–4.0.5 | The native adapter mutates its receiver and reuses the first validator. The default check hook prefers inner messages. An explicit filter override ends traversal at the filter, so paths below that override can be lost. |
+| 4.0.6–4.0.7, 4.1.0–4.1.7, 4.2.0–4.2.1 | Native adapters are independent. Effect prefers filter messages and carries overrides through child paths. |
+
+All tested versions expose the same representation IDs and payloads for
+the supported checks. The hooks consistently prefer explicit filter messages
+over inner invalid-value messages. Unknown leaf tags and missing check
+metadata use the selected locale's invalid-value fallback. The empty-union
+limitation below applies throughout the matrix.
+
+### Reproduce the version checks
+
+After `npm ci`, use Node 24 and npm to run the following from the root.
+
+- `npm test` runs the development version only.
+- `npm run matrix` checks 4.0.0, 4.0.6, 4.1.7, 4.2.1 and the latest stable 4.x,
+  deduplicated.
+- `npm run matrix:all` discovers every stable 4.x on public npm, excluding
+  prereleases. It builds once and installs the tarball in isolated temporary
+  consumers with strict peer checks. Each consumer verifies its resolved
+  Effect version and shared module path, compiles the TypeScript contract
+  and runs the same English, Spanish and French fixture tests.
+- For new releases outside the peer range, `npm run matrix -- --all --probe`
+  skips npm peer enforcement for exploration. Review upstream behavior and
+  update the range and lockfile only for passing versions. Rerun the strict
+  full matrix before claiming support.
 
 ## Synchronous boundaries
 
@@ -109,6 +148,6 @@ an application locale. Only English and Spanish ship with the library.
 
 The hooks use issue tags and `issue.filter.annotations?.representation` on failed checks. For example, `effect/schema/isMinLength` carries `{ minLength: 1 }` in its payload for a limit of one. Supported formats include patterns, UUID, GUID, ULID, Base64 and Base64URL. Unknown checks and unusable numeric limits fall back to a localized invalid-value message. Decoders such as `URLFromString` can emit a plain InvalidValue without a format ID and receive that same fallback.
 
-Built-in messages and translator arguments omit submitted values. Explicit application messages are preserved verbatim, so keep sensitive data out of them. Leave Effect's `reportInput` disabled (the default). In 4.2.1 an empty AnyOf failure, such as a union with no matching candidate, bypasses both hooks. Effect can emit its own English message there and include input if reporting is enabled. Provide a safe explicit union message when needed.
+Built-in messages and translator arguments omit submitted values. Explicit application messages are preserved verbatim, so keep sensitive data out of them. Leave Effect's `reportInput` disabled (the default). On all tested versions an empty AnyOf failure, such as a union with no matching candidate, bypasses both hooks. Effect can emit its own English message there and include input if reporting is enabled. Provide a safe explicit union message when needed.
 
 See [the upstream snapshot guide](VENDOR.md) for the pinned, read-only Effect source and verification steps.
