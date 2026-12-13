@@ -21,6 +21,7 @@ The [runnable example](examples/validation.ts) imports the source directly. To t
 ## Format an issue or validate a form
 
 ```ts
+import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import * as SchemaIssue from "effect/SchemaIssue"
 import { makeHooks } from "effect-schema-i18n"
@@ -32,11 +33,12 @@ const profile = Schema.Struct({
 })
 const input = { bio: "Too many characters", contact: { age: "unknown" } }
 
-const result = Schema.decodeUnknownResult(profile, { errors: "all" })(input)
-if (result._tag === "Failure") {
-  const format = SchemaIssue.makeFormatterStandardSchemaV1(makeHooks("en"))
-  console.log(format(result.failure.issue).issues)
-}
+const format = SchemaIssue.makeFormatterStandardSchemaV1(makeHooks("en"))
+const decoded = Schema.decodeUnknownResult(profile, { errors: "all" })(input)
+console.log(Result.match(decoded, {
+  onFailure: error => format(error.issue).issues,
+  onSuccess: () => []
+}))
 
 const form = Schema.toStandardSchemaV1(profile, makeHooks("es"))
 console.log((await form["~standard"].validate(input)).issues)
@@ -48,6 +50,16 @@ console.log((await form["~standard"].validate(input)).issues)
 ```
 
 Effect collects all errors by default in the Standard Schema adapter. For direct decoding, request `errors: "all"` as above. Effect handles paths, including numeric array indices, and successful decoding.
+
+## Synchronous boundaries
+
+Effect's formatter traverses composites, pointers and nested filters. The hooks
+use Effect Match on structured tags and representation IDs, Schema guards for
+payloads, and Option for lazy fallback. The leaf hook reads explicit annotations
+directly because Effect's default leaf renderer can include rejected input.
+The check hook returns `undefined` for structured child failures so Effect can
+visit each child. The hooks need no runtime. The example uses Result for
+direct decoding and awaits the Standard Schema API, which permits async validation.
 
 ## Customize messages
 

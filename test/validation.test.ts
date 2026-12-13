@@ -111,3 +111,15 @@ test("concurrent adapters for one schema stay independent", async () => {
   const results = await Promise.all([en, es, es, en].map(async a => (await a.validate(input)).issues?.[0]?.message))
   assert.deepEqual(results, ["Required field.", "Campo obligatorio.", "Campo obligatorio.", "Required field."])
 })
+
+test("malformed range flags and impossible length metadata fall back safely", () => {
+  const format = Issue.makeFormatterStandardSchemaV1(makeHooks("es"))
+  const malformed: Schema.Annotations.Filter[] = [
+    { representation: { id: "effect/schema/isBetween", payload: { minimum: 0, maximum: 4, exclusiveMinimum: secret } } },
+    { representation: { id: "effect/schema/isMinLength", payload: { minLength: -1 } } }
+  ]
+  for (const { representation } of malformed) {
+    const schema = Schema.String.check(Schema.makeFilter(() => false, { representation }))
+    assert.deepEqual(format(failure(schema, secret)).issues, [{ path: [], message: "Valor no válido." }])
+  }
+})

@@ -1,3 +1,4 @@
+import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import * as SchemaIssue from "effect/SchemaIssue"
 import { makeHooks } from "../src/index.ts"
@@ -9,11 +10,12 @@ const profile = Schema.Struct({
 })
 const input = { bio: "Too many characters", contact: { age: "unknown" } }
 
+const format = SchemaIssue.makeFormatterStandardSchemaV1(makeHooks("en"))
 const decoded = Schema.decodeUnknownResult(profile, { errors: "all" })(input)
-if (decoded._tag === "Failure") {
-  const format = SchemaIssue.makeFormatterStandardSchemaV1(makeHooks("en"))
-  console.log(format(decoded.failure.issue).issues)
-}
+console.log(Result.match(decoded, {
+  onFailure: error => format(error.issue).issues,
+  onSuccess: () => []
+}))
 
 const hooks = makeHooks("es", {
   catalog: { maxLength: ({ limit }) => `Máximo de ${limit} caracteres.` },
