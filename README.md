@@ -1,20 +1,78 @@
 # effect-schema-i18n
 
-Localized validation messages for Effect Schema v4.
+English and Spanish validation messages for Effect Schema. Create hooks per request or form and reuse the schema across locales. The library is ESM, has no UI or translation-provider dependency, and is private and unpublished.
 
-This repository is a project brief. There is no published package or working API yet.
+**Supported version** — Effect **4.2.1** is the exact peer and tested version. Other releases may use different issue metadata.
 
-## First milestone
+## Run from a clean checkout
 
-Make the same schema report useful errors in English and Spanish without changing the schema when the locale changes. Start with a required name, a maximum length and a nested field with the wrong type. A form should be able to show all three errors at once, each beside the correct field.
+Use Node.js 24 and npm. Tests and examples use Node's built-in TypeScript support.
 
-- Provide English and Spanish messages for common built-in checks, including interpolation of limits.
-- Keep the formatter independent of UI frameworks. Allow applications to supply translations from their own catalogs.
-- Preserve field paths, explicit business messages and a sensible fallback for unknown checks. Never include submitted values in default messages.
-- Allow two requests to use different languages concurrently without changing global state.
+```sh
+npm ci
+npm test
+npm run typecheck
+npm run build
+npm run example
+```
 
-## Integration points
+The [runnable example](examples/validation.ts) imports the source directly. To try the package in another project, run `npm pack` after building and install the resulting tarball alongside `effect@4.2.1`.
 
-Effect exposes `leafHook` and `checkHook` through its [error formatters](https://effect.website/docs/v4/schema/error-formatters). The same hooks can be used with `Schema.toStandardSchemaV1` for form validation. See the [upstream translation example](https://github.com/Effect-TS/effect/blob/97bb35b0d030a3423dd7ddb3517adfe7a1e4592b/packages/effect/SCHEMA.md#L6657-L6772).
+## Format an issue or validate a form
 
-The first compatibility target is Effect 4.2.1. Verify the installed version before relying on example code. In 4.2.1, a failed `Schema.isMinLength(1)` check exposes `issue.filter.annotations?.representation` with ID `effect/schema/isMinLength` and payload `{ minLength: 1 }`. The example's older `meta` property was undefined in that version.
+```ts
+import * as Schema from "effect/Schema"
+import * as SchemaIssue from "effect/SchemaIssue"
+import { makeHooks } from "effect-schema-i18n"
+
+const profile = Schema.Struct({
+  name: Schema.String,
+  bio: Schema.String.check(Schema.isMaxLength(8)),
+  contact: Schema.Struct({ age: Schema.Number })
+})
+const input = { bio: "Too many characters", contact: { age: "unknown" } }
+
+const result = Schema.decodeUnknownResult(profile, { errors: "all" })(input)
+if (result._tag === "Failure") {
+  const format = SchemaIssue.makeFormatterStandardSchemaV1(makeHooks("en"))
+  console.log(format(result.failure.issue).issues)
+}
+
+const form = Schema.toStandardSchemaV1(profile, makeHooks("es"))
+console.log((await form["~standard"].validate(input)).issues)
+// [
+//   { path: ["name"], message: "Campo obligatorio." },
+//   { path: ["bio"], message: "La longitud máxima es 8." },
+//   { path: ["contact", "age"], message: "Se esperaba un número." }
+// ]
+```
+
+Effect collects all errors by default in the Standard Schema adapter. For direct decoding, request `errors: "all"` as above. Effect handles paths, including numeric array indices, and successful decoding.
+
+## Customize messages
+
+```ts
+const hooks = makeHooks("es", {
+  catalog: { required: () => "Completa este campo." },
+  translate: (message, locale) => {
+    if (locale === "es" && message.key === "maxLength") {
+      return `Máximo de ${message.limit} caracteres.`
+    }
+    return undefined
+  }
+})
+```
+
+Explicit Effect messages take precedence, including `messageMissingKey` on a field and `message` on a check. The synchronous translator can return `undefined` to defer to the partial catalog, then the built-in locale. The exported `Message` union narrows by `key`. Catalog functions receive the corresponding variant. Use `Partial<Catalog>` for a separate override object.
+
+| Keys | Interpolation |
+| --- | --- |
+| required, type, string, number, boolean, invalid, integer, format, uuid | None |
+| minLength, maxLength, minimum, maximum, greaterThan, lessThan | Numeric `limit` |
+| range | Numeric `minimum` and `maximum`, boolean `exclusiveMinimum` and `exclusiveMaximum` |
+
+## Coverage and privacy
+
+The hooks use issue tags and `issue.filter.annotations?.representation` on failed checks. For example, `effect/schema/isMinLength` carries `{ minLength: 1 }` in its payload for a limit of one. Supported formats include patterns, UUID, GUID, ULID, Base64 and Base64URL. Unknown checks and unusable numeric limits fall back to a localized invalid-value message. Decoders such as `URLFromString` can emit a plain InvalidValue without a format ID and receive that same fallback.
+
+Built-in messages and translator arguments omit submitted values. Explicit application messages are preserved verbatim, so keep sensitive data out of them. Leave Effect's `reportInput` disabled (the default). In 4.2.1 an empty AnyOf failure, such as a union with no matching candidate, bypasses both hooks. Effect can emit its own English message there and include input if reporting is enabled. Provide a safe explicit union message when needed.
