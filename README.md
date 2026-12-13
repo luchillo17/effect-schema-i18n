@@ -83,6 +83,28 @@ Explicit Effect messages take precedence, including `messageMissingKey` on a fie
 | minLength, maxLength, minimum, maximum, greaterThan, lessThan | Numeric `limit` |
 | range | Numeric `minimum` and `maximum`, boolean `exclusiveMinimum` and `exclusiveMaximum` |
 
+## Add a language
+
+Use [the French test fixture](test/fixtures/fr.ts) as a copyable template for
+an application locale. Only English and Spanish ship with the library.
+
+1. Import `LocaleDefinition` from `effect-schema-i18n`. Pick a literal code and
+   provide a complete catalog using `satisfies LocaleDefinition<"fr">` with
+   your code in place of `fr`. Translate every entry. The [message contract](src/messages.ts)
+   supplies the keys and parameter types to all languages.
+2. Pass the definition directly to `makeHooks(fr)`. The translator receives
+   the definition's code. A partial `options.catalog` overrides individual
+   entries for this call. Missing overrides fall back to the selected complete
+   catalog. No registration or formatter changes are needed.
+3. For a bundled language, copy [the English module](src/locales/en.ts)
+   into `src/locales/`, translate it, and add its import and computed code
+   entry to [the bundled registry](src/locales/index.ts). Reuse the shared
+   interval helper where appropriate.
+4. Add independent expected strings to [the conformance suite](test/validation.test.ts).
+   It runs for every code in the required-field expectations. Run typecheck and tests.
+   TypeScript checks keys and parameter shapes. Real failures verify wording,
+   interpolation and paths.
+
 ## Coverage and privacy
 
 The hooks use issue tags and `issue.filter.annotations?.representation` on failed checks. For example, `effect/schema/isMinLength` carries `{ minLength: 1 }` in its payload for a limit of one. Supported formats include patterns, UUID, GUID, ULID, Base64 and Base64URL. Unknown checks and unusable numeric limits fall back to a localized invalid-value message. Decoders such as `URLFromString` can emit a plain InvalidValue without a format ID and receive that same fallback.

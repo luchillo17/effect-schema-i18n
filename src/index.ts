@@ -3,74 +3,16 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Issue from "effect/SchemaIssue"
 
-export type Locale = "en" | "es"
+import { bundled } from "./locales/index.ts"
+import type { Locale } from "./locales/index.js"
+import type { Catalog, Key, LocaleDefinition, Message } from "./messages.js"
 
-type LimitKey = "minLength" | "maxLength" | "minimum" | "maximum" | "greaterThan" | "lessThan"
-type Key = LimitKey | "range" | "required" | "type" | "string" | "number" | "boolean"
-  | "invalid" | "format" | "uuid" | "integer"
+export type { Catalog, Key, LocaleDefinition, Message } from "./messages.js"
+export type { Locale } from "./locales/index.js"
 
-type Range = {
-  readonly minimum: number
-  readonly maximum: number
-  readonly exclusiveMinimum: boolean
-  readonly exclusiveMaximum: boolean
-}
-
-/** Only schema constraints are passed to translators. */
-export type Message<K extends Key = Key> = {
-  [P in K]: { readonly key: P } & (
-    P extends LimitKey ? { readonly limit: number } : P extends "range" ? Range : unknown
-  )
-}[K]
-
-export type Catalog = { readonly [K in Key]: (message: Message<K>) => string }
-
-export interface Options {
+export interface Options<Code extends string = Locale> {
   readonly catalog?: Partial<Catalog>
-  readonly translate?: (message: Message, locale: Locale) => string | undefined
-}
-
-function interval({ minimum, maximum, exclusiveMinimum, exclusiveMaximum }: Range) {
-  return `${exclusiveMinimum ? "(" : "["}${minimum}, ${maximum}${exclusiveMaximum ? ")" : "]"}`
-}
-
-const catalogs: Record<Locale, Catalog> = {
-  en: {
-    required: () => "Required field.",
-    type: () => "Incorrect type.",
-    string: () => "Expected text.",
-    number: () => "Expected a number.",
-    boolean: () => "Expected a boolean.",
-    invalid: () => "Invalid value.",
-    format: () => "Invalid format.",
-    uuid: () => "Invalid UUID.",
-    integer: () => "Expected an integer.",
-    minLength: ({ limit }) => `Minimum length is ${limit}.`,
-    maxLength: ({ limit }) => `Maximum length is ${limit}.`,
-    minimum: ({ limit }) => `Minimum is ${limit}.`,
-    maximum: ({ limit }) => `Maximum is ${limit}.`,
-    greaterThan: ({ limit }) => `Must be greater than ${limit}.`,
-    lessThan: ({ limit }) => `Must be less than ${limit}.`,
-    range: bounds => `Must be in the interval ${interval(bounds)}.`
-  },
-  es: {
-    required: () => "Campo obligatorio.",
-    type: () => "Tipo incorrecto.",
-    string: () => "Se esperaba texto.",
-    number: () => "Se esperaba un número.",
-    boolean: () => "Se esperaba un valor booleano.",
-    invalid: () => "Valor no válido.",
-    format: () => "Formato no válido.",
-    uuid: () => "UUID no válido.",
-    integer: () => "Se esperaba un número entero.",
-    minLength: ({ limit }) => `La longitud mínima es ${limit}.`,
-    maxLength: ({ limit }) => `La longitud máxima es ${limit}.`,
-    minimum: ({ limit }) => `El mínimo es ${limit}.`,
-    maximum: ({ limit }) => `El máximo es ${limit}.`,
-    greaterThan: ({ limit }) => `Debe ser mayor que ${limit}.`,
-    lessThan: ({ limit }) => `Debe ser menor que ${limit}.`,
-    range: bounds => `Debe estar en el intervalo ${interval(bounds)}.`
-  }
+  readonly translate?: (message: Message, locale: Code) => string | undefined
 }
 
 const invalid = (): Message => ({ key: "invalid" })
@@ -147,15 +89,21 @@ function explicitLeaf(issue: Issue.Leaf) {
 }
 
 /** Pass the same options to either Effect Standard Schema formatter. */
-export function makeHooks(locale: Locale, options: Options = {}) {
+export function makeHooks<Code extends string>(
+  locale: (Code & Locale) | LocaleDefinition<Code>,
+  options: Options<NoInfer<Code>> = {}
+) {
+  const code = typeof locale === "string" ? locale : locale.code
+  const catalog: Catalog = typeof locale === "string" ? bundled[locale].catalog : locale.catalog
+
   function lookup<K extends Key>(message: Message<K>): string {
     return Option.fromNullishOr(options.catalog?.[message.key]?.(message)).pipe(
-      Option.getOrElse(() => catalogs[locale][message.key](message))
+      Option.getOrElse(() => catalog[message.key](message))
     )
   }
 
   function render(message: Message) {
-    return Option.fromNullishOr(options.translate?.(message, locale)).pipe(
+    return Option.fromNullishOr(options.translate?.(message, code)).pipe(
       Option.getOrElse(() => lookup(message))
     )
   }
