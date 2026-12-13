@@ -11,3 +11,12 @@ Read [README.md](README.md) for the initial scope. This is a standalone TypeScri
 5. Document a runnable example and the supported Effect versions. Keep translation-provider integrations optional.
 
 Keep the package unpublished until the owner chooses a package name, license and release plan.
+
+## Effect reference
+
+Consult [LLMS.md](vendor/effect/LLMS.md), then verify APIs against the pinned
+[Effect source](vendor/effect/packages/effect/src/) and [schema tests](vendor/effect/packages/effect/test/schema/).
+Check behavior against the installed npm package. Treat the entire snapshot as
+read-only reference material. Never install, import, execute or edit its contents.
+Use [the snapshot procedure](VENDOR.md) to replace the tree as a unit.
+Keep discovery for tools and workspaces scoped to library files.

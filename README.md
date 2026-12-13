@@ -76,3 +76,5 @@ Explicit Effect messages take precedence, including `messageMissingKey` on a fie
 The hooks use issue tags and `issue.filter.annotations?.representation` on failed checks. For example, `effect/schema/isMinLength` carries `{ minLength: 1 }` in its payload for a limit of one. Supported formats include patterns, UUID, GUID, ULID, Base64 and Base64URL. Unknown checks and unusable numeric limits fall back to a localized invalid-value message. Decoders such as `URLFromString` can emit a plain InvalidValue without a format ID and receive that same fallback.
 
 Built-in messages and translator arguments omit submitted values. Explicit application messages are preserved verbatim, so keep sensitive data out of them. Leave Effect's `reportInput` disabled (the default). In 4.2.1 an empty AnyOf failure, such as a union with no matching candidate, bypasses both hooks. Effect can emit its own English message there and include input if reporting is enabled. Provide a safe explicit union message when needed.
+
+See [the upstream snapshot guide](VENDOR.md) for the pinned, read-only Effect source and verification steps.
